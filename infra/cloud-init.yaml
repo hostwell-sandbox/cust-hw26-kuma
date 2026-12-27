@@ -1,0 +1,75 @@
+#cloud-config
+# First-boot setup for the Managed VM tier test (App 3: Uptime Kuma behind Caddy).
+# Placeholders __FQDN__ and __ACME_EMAIL__ are replaced by main.bicep.
+# Result: https://__FQDN__ serves Uptime Kuma with a free Let's Encrypt certificate.
+package_update: true
+package_upgrade: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - unattended-upgrades
+  - jq
+
+swap:
+  filename: /swapfile
+  size: 1073741824  # 1 GiB.  # B1s has 1 GiB RAM; swap stops the kernel killing Kuma under memory pressure
+
+write_files:
+  - path: /opt/kuma/compose.yaml
+    permissions: '0644'
+    content: |
+      services:
+        kuma:
+          image: louislam/uptime-kuma:2
+          container_name: kuma
+          restart: unless-stopped
+          volumes:
+            - kuma-data:/app/data
+          environment:
+            - TZ=Europe/London
+        caddy:
+          image: caddy:2
+          container_name: caddy
+          restart: unless-stopped
+          ports:
+            - "80:80"
+            - "443:443"
+          volumes:
+            - ./Caddyfile:/etc/caddy/Caddyfile:ro
+            - caddy-data:/data
+            - caddy-config:/config
+          depends_on:
+            - kuma
+      volumes:
+        kuma-data:
+        caddy-data:
+        caddy-config:
+  - path: /opt/kuma/Caddyfile
+    permissions: '0644'
+    content: |
+      {
+        email __ACME_EMAIL__
+      }
+      __FQDN__ {
+        encode gzip
+        reverse_proxy kuma:3001
+        header Strict-Transport-Security "max-age=31536000"
+      }
+  - path: /etc/apt/apt.conf.d/52unattended-reboot
+    permissions: '0644'
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "04:00";
+  - path: /usr/local/bin/kuma-status
+    permissions: '0755'
+    content: |
+      #!/bin/bash
+      echo "== host"; uptime; df -h / | tail -1; free -m | sed -n 2p
+      echo "== containers"; docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+      echo "== pending updates"; apt list --upgradable 2>/dev/null | tail -n +2 | wc -l
+      echo "== reboot required"; [ -f /var/run/reboot-required ] && echo yes || echo no
+
+runcmd:
+  - systemctl enable --now docker
+  - cd /opt/kuma && docker compose up -d
+  - echo "cloud-init finished $(date -Is)" > /var/log/kuma-bootstrap.done

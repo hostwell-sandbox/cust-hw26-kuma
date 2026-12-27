@@ -1,0 +1,43 @@
+# Pull-request checks for App 3 (VM tier).
+name: ci
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: cloud-init schema + shell scripts
+        run: |
+          sudo apt-get install -y -q cloud-init shellcheck >/dev/null
+          # placeholders are fine for a schema check
+          cloud-init schema --config-file infra/cloud-init.yaml
+          shellcheck ops/*.sh scripts/*.sh
+
+  bicep-plan:
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v6
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID_PLAN }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Lint, build, what-if
+        env:
+          CODE: ${{ vars.CODE }}
+          SSH_PUBLIC_KEY: ${{ vars.SSH_PUBLIC_KEY }}
+          DNS_LABEL: ${{ vars.DNS_LABEL }}
+          VMOPS_PRINCIPAL_ID: ${{ vars.VMOPS_PRINCIPAL_ID }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: |
+          az bicep install
+          az bicep lint --file infra/main.bicep
+          az deployment group what-if -g "${{ vars.AZURE_RG }}" \
+            --template-file infra/main.bicep --parameters infra/main.bicepparam | tee whatif.txt
+          { echo "### What-if"; echo '```'; sed 's/\x1b\[[0-9;]*m//g' whatif.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

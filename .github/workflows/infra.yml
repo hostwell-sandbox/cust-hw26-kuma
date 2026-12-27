@@ -1,0 +1,40 @@
+# Deploys App 3's VM infrastructure when infra/ changes on main.
+# NOTE: cloud-init (customData) is applied ONLY at first boot and Azure refuses to change it
+# later. Changing cloud-init.yaml after the VM exists makes this deployment fail - see guide Z.
+name: infra
+on:
+  push:
+    branches: [main]
+    paths: ['infra/**', 'bicepconfig.json', '.github/workflows/infra.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: infra-${{ github.repository }}
+  cancel-in-progress: false
+jobs:
+  deploy-infra:
+    runs-on: ubuntu-latest
+    environment: infra
+    env:
+      CODE: ${{ vars.CODE }}
+      SSH_PUBLIC_KEY: ${{ vars.SSH_PUBLIC_KEY }}
+      DNS_LABEL: ${{ vars.DNS_LABEL }}
+      VMOPS_PRINCIPAL_ID: ${{ vars.VMOPS_PRINCIPAL_ID }}
+      ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy
+        run: |
+          [ -n "$SSH_PUBLIC_KEY" ] || { echo "::error::Set the SSH_PUBLIC_KEY repo variable first (guide Section P)"; exit 1; }
+          az bicep install
+          az deployment group create --name "infra-${{ github.run_number }}-${{ github.run_attempt }}" \
+            -g "${{ vars.AZURE_RG }}" --template-file infra/main.bicep --parameters infra/main.bicepparam \
+            --query properties.outputs -o json | tee outputs.json
+          echo "### Kuma URL: $(jq -r .url.value outputs.json)  (first boot + certificate take ~5-10 min)" >> "$GITHUB_STEP_SUMMARY"

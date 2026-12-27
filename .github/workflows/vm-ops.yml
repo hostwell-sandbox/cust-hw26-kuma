@@ -1,0 +1,43 @@
+# Day-2 operations on the VM WITHOUT SSH: GitHub -> OIDC -> Azure Run Command.
+# Every run is logged in GitHub (who, when, what) and in the Azure Activity Log.
+name: vm-ops
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        options: [status, update-os, upgrade-kuma, restart-kuma, restart-vm]
+        default: status
+  schedule:
+    - cron: '17 7 * * *'    # daily 07:17 UTC read-only status report (proves unattended runs work)
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: vm-ops
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    environment: vm-ops
+    env:
+      ACTION: ${{ inputs.action || 'status' }}
+      RG: ${{ vars.AZURE_RG }}
+      VM: ${{ vars.VM_NAME }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}   # vm-ops identity: VM Contributor on this VM only
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Run ${{ env.ACTION }}
+        run: |
+          if [ "$ACTION" = "restart-vm" ]; then
+            az vm restart -g "$RG" -n "$VM" && echo "restarted" | tee out.txt
+          else
+            az vm run-command invoke -g "$RG" -n "$VM" --command-id RunShellScript \
+              --scripts @"ops/${ACTION}.sh" --query "value[0].message" -o tsv | tee out.txt
+          fi
+          { echo "### vm-ops: $ACTION on $VM"; echo '```'; cat out.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
