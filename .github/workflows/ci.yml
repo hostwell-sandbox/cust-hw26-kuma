@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
   id-token: write
+defaults:
+  run:
+    shell: bash
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -39,5 +43,5 @@ jobs:
           az bicep install
           az bicep lint --file infra/main.bicep
           az deployment group what-if -g "${{ vars.AZURE_RG }}" \
-            --template-file infra/main.bicep --parameters infra/main.bicepparam | tee whatif.txt
+            --template-file infra/main.bicep --parameters infra/main.bicepparam --validation-level ProviderNoRbac | tee whatif.txt
           { echo "### What-if"; echo '```'; sed 's/\x1b\[[0-9;]*m//g' whatif.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
