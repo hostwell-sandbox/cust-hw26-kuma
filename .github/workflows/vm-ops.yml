@@ -17,6 +17,10 @@ permissions:
 concurrency:
   group: vm-ops
   cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+
 jobs:
   run:
     runs-on: ubuntu-latest

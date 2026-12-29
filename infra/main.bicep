@@ -56,7 +56,7 @@ module vm 'br/kit:vm-linux:v0.1.0' = {
   params: {
     name: base
     location: location
-    vmSize: 'Standard_B1s'
+    vmSize: 'Standard_B2ats_v2'
     sshPublicKey: sshPublicKey
     dnsLabel: dnsLabel
     customDataBase64: base64(cloudInit)
@@ -165,6 +165,7 @@ module budget 'br/kit:rg-budget:v0.1.0' = {
   params: {
     name: base
     amount: budgetAmount
+    startDate: '2026-12-01'
     emails: [
       alertEmail
     ]
