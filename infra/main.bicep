@@ -51,12 +51,13 @@ module mon 'br/kit:monitoring:v0.1.0' = {
   }
 }
 
-module vm 'br/kit:vm-linux:v0.1.0' = {
+module vm 'br/kit:vm-linux:v0.3.0' = {
   name: 'vm'
   params: {
     name: base
     location: location
     vmSize: 'Standard_B2ats_v2'
+    osDiskName: 'vmcusthw26kumaprod-osdisk-20261230-091853' // restored from backup 30 Dec 2026
     sshPublicKey: sshPublicKey
     dnsLabel: dnsLabel
     customDataBase64: base64(cloudInit)
